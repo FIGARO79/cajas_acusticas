@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { SpeakerParams, CustomDriver, DatabaseWoofer } from '../types';
+import type { SpeakerParams, CustomDriver, DatabaseWoofer, DatabaseTweeter, CustomMidrange, CustomTweeter } from '../types';
 import { type Lang, translate } from '../utils/translations';
 import { calcAutoParams } from '../wasm/index.ts';
 import { type UnitSystem, convertTo, convertFrom, getUnitLabel } from '../utils/units';
@@ -28,6 +28,29 @@ interface SpeakerParamsFormProps {
   setMidQts: (val: number) => void;
   midTargetQtc: number;
   setMidTargetQtc: (val: number) => void;
+  midRe: number;
+  setMidRe: (val: number) => void;
+  midLe: number;
+  setMidLe: (val: number) => void;
+  midSens: number;
+  setMidSens: (val: number) => void;
+  midPe: number;
+  setMidPe: (val: number) => void;
+  zMidrange: number;
+  setZMidrange: (val: number) => void;
+
+  tweeterFs: number;
+  setTweeterFs: (val: number) => void;
+  tweeterRe: number;
+  setTweeterRe: (val: number) => void;
+  tweeterLe: number;
+  setTweeterLe: (val: number) => void;
+  tweeterSens: number;
+  setTweeterSens: (val: number) => void;
+  tweeterPe: number;
+  setTweeterPe: (val: number) => void;
+  zTweeter: number;
+  setZTweeter: (val: number) => void;
 
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
@@ -115,6 +138,28 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
   setMidQts,
   midTargetQtc,
   setMidTargetQtc,
+  midRe,
+  setMidRe,
+  midLe,
+  setMidLe,
+  midSens,
+  setMidSens,
+  midPe,
+  setMidPe,
+  zMidrange,
+  setZMidrange,
+  tweeterFs,
+  setTweeterFs,
+  tweeterRe,
+  setTweeterRe,
+  tweeterLe,
+  setTweeterLe,
+  tweeterSens,
+  setTweeterSens,
+  tweeterPe,
+  setTweeterPe,
+  zTweeter,
+  setZTweeter,
   isCollapsed = false,
   onToggleCollapse,
   panelStyle,
@@ -123,7 +168,7 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
   const [proMode, setProMode] = useState(false);
 
   // Lógica de base de datos de altavoces
-  const [driversDb, setDriversDb] = useState<{ companies: Record<number, string>; woofers: DatabaseWoofer[] } | null>(null);
+  const [driversDb, setDriversDb] = useState<{ companies: Record<number, string>; woofers: DatabaseWoofer[]; tweeters: DatabaseTweeter[] } | null>(null);
   const [loadingDb, setLoadingDb] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -131,6 +176,38 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
   const searchRef = React.useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const activeRef = React.useRef<HTMLLIElement | null>(null);
+
+  // Estado selector y modelos personalizados para Midrange y Tweeter
+  const [customMidranges, setCustomMidranges] = useState<CustomMidrange[]>(() => {
+    try {
+      const saved = localStorage.getItem('acousticlab_custom_midranges');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+  const [customTweeters, setCustomTweeters] = useState<CustomTweeter[]>(() => {
+    try {
+      const saved = localStorage.getItem('acousticlab_custom_tweeters');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+
+  const [midExpanded, setMidExpanded] = useState(false);
+  const [midSelectorTab, setMidSelectorTab] = useState<'list' | 'manual'>('list');
+  const [midSelectedBrand, setMidSelectedBrand] = useState('');
+  const [midSearchQuery, setMidSearchQuery] = useState('');
+  const [showMidDropdown, setShowMidDropdown] = useState(false);
+  const midSearchRef = React.useRef<HTMLDivElement>(null);
+  const [midSaveBrand, setMidSaveBrand] = useState('');
+  const [midSaveModel, setMidSaveModel] = useState('');
+
+  const [twExpanded, setTwExpanded] = useState(false);
+  const [twSelectorTab, setTwSelectorTab] = useState<'list' | 'manual'>('list');
+  const [twSelectedBrand, setTwSelectedBrand] = useState('');
+  const [twSearchQuery, setTwSearchQuery] = useState('');
+  const [showTwDropdown, setShowTwDropdown] = useState(false);
+  const twSearchRef = React.useRef<HTMLDivElement>(null);
+  const [twSaveBrand, setTwSaveBrand] = useState('');
+  const [twSaveModel, setTwSaveModel] = useState('');
 
   // Computar brandsList dinámicamente combinando marcas oficiales y personalizadas
   const brandsList = React.useMemo(() => {
@@ -171,10 +248,15 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
         const validWoofers = (data.woofers || []).filter((w: DatabaseWoofer) => 
           w.Model && w.Model.trim() && w.Fs && w.Fs > 0 && w.Vas && w.Vas > 0 && w.Qts && w.Qts > 0
         );
+
+        const validTweeters = (data.tweeters || []).filter((tw: DatabaseTweeter) =>
+          tw.Model && tw.Model.trim() && tw.Fs && tw.Fs > 0
+        );
         
         setDriversDb({
           companies: companiesMap,
-          woofers: validWoofers
+          woofers: validWoofers,
+          tweeters: validTweeters,
         });
       } catch (err) {
         console.error('Error al cargar la base de datos de drivers:', err);
@@ -191,10 +273,250 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setShowDropdown(false);
       }
+      if (midSearchRef.current && !midSearchRef.current.contains(event.target as Node)) {
+        setShowMidDropdown(false);
+      }
+      if (twSearchRef.current && !twSearchRef.current.contains(event.target as Node)) {
+        setShowTwDropdown(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Marcas disponibles para Medios (drivers con Fs >= 60 Hz + personalizados)
+  const midBrandsList = React.useMemo(() => {
+    const set = new Set<string>();
+    if (driversDb) {
+      driversDb.woofers.forEach(w => {
+        if ((w.Fs || 0) >= 60) {
+          const brand = driversDb.companies[w["Company ID"]];
+          if (brand) set.add(brand);
+        }
+      });
+    }
+    customMidranges.forEach(cm => { if (cm.brand) set.add(cm.brand); });
+    return Array.from(set).sort();
+  }, [driversDb, customMidranges]);
+
+  // Lista filtrada de Medios
+  const filteredMidranges = React.useMemo(() => {
+    const queryTokens = midSearchQuery.toLowerCase().replace(/[-/]/g, ' ').split(/\s+/).filter(Boolean);
+    if (!midSelectedBrand && queryTokens.length === 0) return [];
+
+    type MidCandidate = {
+      id: string;
+      brand: string;
+      model: string;
+      fs: number;
+      vas: number;
+      qts: number;
+      re: number;
+      le: number;
+      z: number;
+      sens: number;
+      pe: number;
+      targetQtc?: number;
+      isCustom?: boolean;
+    };
+
+    const list: MidCandidate[] = [];
+    customMidranges.forEach(cm => {
+      list.push({
+        id: cm.id,
+        brand: cm.brand,
+        model: cm.model,
+        fs: cm.params.fs,
+        vas: cm.params.vas,
+        qts: cm.params.qts,
+        re: cm.params.re,
+        le: cm.params.le,
+        z: cm.params.zNominal,
+        sens: cm.params.sens,
+        pe: cm.params.pe,
+        targetQtc: cm.params.targetQtc,
+        isCustom: true,
+      });
+    });
+
+    if (driversDb) {
+      driversDb.woofers.forEach(w => {
+        if ((w.Fs || 0) < 60 && queryTokens.length === 0) return;
+        const brand = driversDb.companies[w["Company ID"]] || 'Genérico';
+        list.push({
+          id: String(w.ID ?? `${brand}_${w.Model}`),
+          brand,
+          model: w.Model || '',
+          fs: w.Fs || 120,
+          vas: w.Vas ? Math.round(w.Vas * 1000 * 100) / 100 : 5,
+          qts: w.Qts || 0.45,
+          re: w.Re && w.Re > 0 ? w.Re : 6.2,
+          le: w.Le && w.Le > 0 ? Math.round(w.Le * 1000 * 1000) / 1000 : 0.4,
+          z: w.Z && w.Z > 0 ? w.Z : 8,
+          sens: (w.SPL1 && w.SPL1 > 0) ? w.SPL1 : ((w.SPL2 && w.SPL2 > 0) ? w.SPL2 : 91),
+          pe: w.Pe && w.Pe > 0 ? w.Pe : 60,
+        });
+      });
+    }
+
+    let pool = midSelectedBrand ? list.filter(item => item.brand === midSelectedBrand) : list;
+    if (midSelectedBrand) {
+      pool = [...pool].sort((a, b) => a.model.toLowerCase().localeCompare(b.model.toLowerCase()));
+    }
+
+    const out: Array<MidCandidate & { displayName: string }> = [];
+    for (const item of pool) {
+      if (queryTokens.length > 0) {
+        const target = `${item.brand} ${item.model}`.toLowerCase().replace(/[-/]/g, ' ');
+        if (!queryTokens.every(tok => target.includes(tok))) continue;
+      }
+      out.push({
+        ...item,
+        displayName: midSelectedBrand ? item.model : `${item.brand} ${item.model}`,
+      });
+      if (out.length >= (midSelectedBrand ? 100 : 30)) break;
+    }
+    return out;
+  }, [driversDb, customMidranges, midSelectedBrand, midSearchQuery]);
+
+  const handleSaveCustomMidrange = () => {
+    if (!midSaveBrand.trim() || !midSaveModel.trim()) {
+      alert(t("Por favor introduce Marca y Modelo."));
+      return;
+    }
+    const newMid: CustomMidrange = {
+      id: 'custom_mid_' + Date.now(),
+      brand: midSaveBrand.trim(),
+      model: midSaveModel.trim(),
+      params: {
+        fs: midFs,
+        vas: midVas,
+        qts: midQts,
+        targetQtc: midTargetQtc,
+        re: midRe,
+        le: midLe,
+        sens: midSens,
+        zNominal: zMidrange,
+        pe: midPe,
+      },
+    };
+    const next = [...customMidranges, newMid];
+    setCustomMidranges(next);
+    try { localStorage.setItem('acousticlab_custom_midranges', JSON.stringify(next)); } catch { /* ignore */ }
+    setMidSelectedBrand(newMid.brand);
+    setMidSearchQuery(newMid.model);
+    setMidSelectorTab('list');
+  };
+
+  // Marcas disponibles para Tweeters / Drivers de Agudos
+  const twBrandsList = React.useMemo(() => {
+    const set = new Set<string>();
+    if (driversDb) {
+      driversDb.tweeters.forEach(tw => {
+        const brand = driversDb.companies[tw["Company ID"]];
+        if (brand) set.add(brand);
+      });
+    }
+    customTweeters.forEach(ct => { if (ct.brand) set.add(ct.brand); });
+    return Array.from(set).sort();
+  }, [driversDb, customTweeters]);
+
+  // Lista filtrada de Tweeters / Drivers de Agudos
+  const filteredTweeters = React.useMemo(() => {
+    const queryTokens = twSearchQuery.toLowerCase().replace(/[-/]/g, ' ').split(/\s+/).filter(Boolean);
+    if (!twSelectedBrand && queryTokens.length === 0) return [];
+
+    type TwCandidate = {
+      id: string;
+      brand: string;
+      model: string;
+      fs: number;
+      re: number;
+      le: number;
+      z: number;
+      sens: number;
+      pe: number;
+      isCustom?: boolean;
+    };
+
+    const list: TwCandidate[] = [];
+    customTweeters.forEach(ct => {
+      list.push({
+        id: ct.id,
+        brand: ct.brand,
+        model: ct.model,
+        fs: ct.params.fs,
+        re: ct.params.re,
+        le: ct.params.le,
+        z: ct.params.zNominal,
+        sens: ct.params.sens,
+        pe: ct.params.pe,
+        isCustom: true,
+      });
+    });
+
+    if (driversDb) {
+      driversDb.tweeters.forEach(tw => {
+        const brand = driversDb.companies[tw["Company ID"]] || 'Genérico';
+        list.push({
+          id: String(tw.ID ?? `${brand}_${tw.Model}`),
+          brand,
+          model: tw.Model || '',
+          fs: tw.Fs || 1200,
+          re: tw.Re && tw.Re > 0 ? tw.Re : 6.4,
+          le: tw.Le && tw.Le > 0 ? Math.round(tw.Le * 1000 * 1000) / 1000 : 0.08,
+          z: tw.Z && tw.Z > 0 ? tw.Z : 8,
+          sens: (tw.SPL1 && tw.SPL1 > 0) ? tw.SPL1 : ((tw.SPL2 && tw.SPL2 > 0) ? tw.SPL2 : 92),
+          pe: tw.Pe && tw.Pe > 0 ? tw.Pe : 50,
+        });
+      });
+    }
+
+    let pool = twSelectedBrand ? list.filter(item => item.brand === twSelectedBrand) : list;
+    if (twSelectedBrand) {
+      pool = [...pool].sort((a, b) => a.model.toLowerCase().localeCompare(b.model.toLowerCase()));
+    }
+
+    const out: Array<TwCandidate & { displayName: string }> = [];
+    for (const item of pool) {
+      if (queryTokens.length > 0) {
+        const target = `${item.brand} ${item.model}`.toLowerCase().replace(/[-/]/g, ' ');
+        if (!queryTokens.every(tok => target.includes(tok))) continue;
+      }
+      out.push({
+        ...item,
+        displayName: twSelectedBrand ? item.model : `${item.brand} ${item.model}`,
+      });
+      if (out.length >= (twSelectedBrand ? 100 : 30)) break;
+    }
+    return out;
+  }, [driversDb, customTweeters, twSelectedBrand, twSearchQuery]);
+
+  const handleSaveCustomTweeter = () => {
+    if (!twSaveBrand.trim() || !twSaveModel.trim()) {
+      alert(t("Por favor introduce Marca y Modelo."));
+      return;
+    }
+    const newTw: CustomTweeter = {
+      id: 'custom_tw_' + Date.now(),
+      brand: twSaveBrand.trim(),
+      model: twSaveModel.trim(),
+      params: {
+        fs: tweeterFs,
+        re: tweeterRe,
+        le: tweeterLe,
+        sens: tweeterSens,
+        zNominal: zTweeter,
+        pe: tweeterPe,
+      },
+    };
+    const next = [...customTweeters, newTw];
+    setCustomTweeters(next);
+    try { localStorage.setItem('acousticlab_custom_tweeters', JSON.stringify(next)); } catch { /* ignore */ }
+    setTwSelectedBrand(newTw.brand);
+    setTwSearchQuery(newTw.model);
+    setTwSelectorTab('list');
+  };
 
 
   // Estado para la pestaña de driver activa (estilo Chrome)
@@ -925,66 +1247,6 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
           </div>
         </div>
 
-        {crossoverWays === 3 && (
-          <div style={{ marginTop: '0.5rem', marginBottom: '0.75rem', padding: '0.75rem', background: 'rgba(234,179,8,0.03)', border: '1px solid rgba(234,179,8,0.1)', borderRadius: '8px' }}>
-            <div className="form-subsection-title" style={{ marginTop: 0 }}>
-              {t("Parámetros de Medios (Midrange T/S)")}
-            </div>
-            <div className="input-grid">
-              <div className="input-group">
-                <label>Fs (Hz)</label>
-                <div className="input-wrapper">
-                  <NumericInput
-                    decimals={1}
-                    min={20}
-                    value={midFs}
-                    onValueChange={(v) => { if (v !== undefined) setMidFs(v); }}
-                    step={1}
-                  />
-                </div>
-              </div>
-              <div className="input-group">
-                <label>Vas ({getUnitLabel('volume', unitSystem)})</label>
-                <div className="input-wrapper">
-                  <NumericInput
-                    decimals={3}
-                    min={0.01}
-                    value={convertTo(midVas, 'volume', unitSystem)}
-                    onValueChange={(v) => {
-                      if (v !== undefined) setMidVas(convertFrom(v, 'volume', unitSystem));
-                    }}
-                    step={0.1}
-                  />
-                </div>
-              </div>
-              <div className="input-group">
-                <label>Qts</label>
-                <div className="input-wrapper">
-                  <NumericInput
-                    decimals={3}
-                    min={0.05}
-                    value={midQts}
-                    onValueChange={(v) => { if (v !== undefined) setMidQts(v); }}
-                    step={0.01}
-                  />
-                </div>
-              </div>
-              <div className="input-group">
-                <label>Qtc Obj.</label>
-                <div className="input-wrapper">
-                  <NumericInput
-                    decimals={3}
-                    min={0.2}
-                    value={midTargetQtc}
-                    onValueChange={(v) => { if (v !== undefined) setMidTargetQtc(v); }}
-                    step={0.01}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
- 
         {driverConfig !== 'single' && (
           <div className="alert-box info" style={{ padding: '0.6rem 0.8rem', fontSize: '0.8rem', marginBottom: '1rem', borderLeftColor: 'var(--primary)' }}>
             <span>
@@ -1485,6 +1747,530 @@ export const SpeakerParamsForm: React.FC<SpeakerParamsFormProps> = ({
             <div className="pro-calc-row" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
               {t("* Compliancia y Masa auto-calculadas.")}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Secciones colapsables de Medio (3 vías) y Driver/Tweeter (2 y 3 vías) después del driver principal */}
+      {crossoverWays === 3 && (
+        <div style={{ marginTop: '0.65rem', marginBottom: '0.55rem', padding: midExpanded ? '0.75rem' : '0.5rem 0.75rem', background: 'rgba(234,179,8,0.03)', border: '1px solid rgba(234,179,8,0.18)', borderRadius: '8px' }}>
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={midExpanded}
+            onClick={() => setMidExpanded(prev => !prev)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMidExpanded(prev => !prev); } }}
+            className="form-subsection-title"
+            style={{ marginTop: 0, marginBottom: midExpanded ? '0.55rem' : 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', userSelect: 'none' }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <span className="cad-dock-chevron">{midExpanded ? '▾' : '▸'}</span>
+              <span>{t("Parámetros de Medios (Midrange T/S)")}</span>
+            </span>
+            {!midExpanded && (
+              <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                {midFs}Hz · {zMidrange}Ω · {midSens}dB
+              </span>
+            )}
+          </div>
+
+          {midExpanded && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+                <div className="segmented-control" style={{ padding: '2px', borderRadius: '0px' }}>
+                  <button
+                    type="button"
+                    className={midSelectorTab === 'list' ? 'active' : ''}
+                    onClick={() => setMidSelectorTab('list')}
+                    style={{ padding: '0.18rem 0.45rem', fontSize: '0.67rem', borderRadius: '0px' }}
+                  >
+                    {t("Lista")}
+                  </button>
+                  <button
+                    type="button"
+                    className={midSelectorTab === 'manual' ? 'active' : ''}
+                    onClick={() => setMidSelectorTab('manual')}
+                    style={{ padding: '0.18rem 0.45rem', fontSize: '0.67rem', borderRadius: '0px' }}
+                  >
+                    {t("Manual / Guardar")}
+                  </button>
+                </div>
+              </div>
+
+              {midSelectorTab === 'list' ? (
+                <div ref={midSearchRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.6rem' }}>
+                  <div className="input-group input-group-full" style={{ marginBottom: 0 }}>
+                    <label>{t("Marca (Medio):")}</label>
+                    <select
+                      value={midSelectedBrand}
+                      onChange={(e) => {
+                        setMidSelectedBrand(e.target.value);
+                        setMidSearchQuery('');
+                        setShowMidDropdown(true);
+                      }}
+                      className="input-select"
+                      style={{ width: '100%', height: '32px' }}
+                      disabled={loadingDb}
+                    >
+                      <option value="">{loadingDb ? t("Cargando...") : t("-- Todas las Marcas --")}</option>
+                      {midBrandsList.map(b => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="input-group input-group-full" style={{ marginBottom: 0 }}>
+                    <label>{t("Modelo de Medio:")}</label>
+                    <div className="search-container">
+                      <input
+                        type="text"
+                        value={midSearchQuery}
+                        onChange={(e) => {
+                          setMidSearchQuery(e.target.value);
+                          setShowMidDropdown(true);
+                        }}
+                        onFocus={() => setShowMidDropdown(true)}
+                        placeholder={midSelectedBrand ? `${t("Buscar modelo de")} ${midSelectedBrand}...` : t("Buscar modelo o selecciona marca...")}
+                        className="input-text"
+                        style={{ width: '100%', height: '32px' }}
+                        disabled={loadingDb}
+                      />
+                      {showMidDropdown && filteredMidranges.length > 0 && (
+                        <ul className="search-dropdown">
+                          {filteredMidranges.map(item => (
+                            <li
+                              key={item.id}
+                              onClick={() => {
+                                setMidFs(item.fs);
+                                setMidVas(item.vas);
+                                setMidQts(item.qts);
+                                if (item.targetQtc) setMidTargetQtc(item.targetQtc);
+                                setZMidrange(item.z);
+                                setMidRe(item.re);
+                                setMidLe(item.le);
+                                setMidSens(item.sens);
+                                setMidPe(item.pe);
+                                setMidSearchQuery(item.displayName);
+                                setShowMidDropdown(false);
+                              }}
+                              className="search-item"
+                              style={{ display: 'flex', justifyContent: 'space-between', gap: '0.4rem' }}
+                            >
+                              <span>{item.displayName}</span>
+                              <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                {item.fs.toFixed(0)}Hz · {item.z}Ω
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {showMidDropdown && (midSearchQuery.trim() || midSelectedBrand) && filteredMidranges.length === 0 && !loadingDb && (
+                        <ul className="search-dropdown" style={{ maxHeight: 'none' }}>
+                          <li className="search-item" style={{ cursor: 'default', color: 'var(--text-muted)' }}>
+                            {t("No se encontraron resultados")}
+                          </li>
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.6rem', padding: '0.45rem', background: 'rgba(255,255,255,0.02)', borderRadius: '6px' }}>
+                  <div className="input-grid">
+                    <div className="input-group">
+                      <label>{t("Marca:")}</label>
+                      <input
+                        type="text"
+                        value={midSaveBrand}
+                        onChange={(e) => setMidSaveBrand(e.target.value)}
+                        placeholder="Ej. Eminence, Beyma..."
+                        className="input-text"
+                        style={{ width: '100%', height: '30px' }}
+                      />
+                    </div>
+                    <div className="input-group">
+                      <label>{t("Modelo:")}</label>
+                      <input
+                        type="text"
+                        value={midSaveModel}
+                        onChange={(e) => setMidSaveModel(e.target.value)}
+                        placeholder="Ej. Alpha-6A, 6MI90..."
+                        className="input-text"
+                        style={{ width: '100%', height: '30px' }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleSaveCustomMidrange}
+                    style={{ fontSize: '0.74rem', padding: '0.35rem 0.6rem' }}
+                  >
+                    {t("Guardar Medio en Lista")}
+                  </button>
+                </div>
+              )}
+
+              <div className="input-grid">
+                <div className="input-group">
+                  <label>Fs (Hz)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={1}
+                      min={20}
+                      value={midFs}
+                      onValueChange={(v) => { if (v !== undefined) setMidFs(v); }}
+                      step={1}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Vas ({getUnitLabel('volume', unitSystem)})</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={3}
+                      min={0.01}
+                      value={convertTo(midVas, 'volume', unitSystem)}
+                      onValueChange={(v) => {
+                        if (v !== undefined) setMidVas(convertFrom(v, 'volume', unitSystem));
+                      }}
+                      step={0.1}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Qts</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={3}
+                      min={0.05}
+                      value={midQts}
+                      onValueChange={(v) => { if (v !== undefined) setMidQts(v); }}
+                      step={0.01}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Qtc Obj.</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={3}
+                      min={0.2}
+                      value={midTargetQtc}
+                      onValueChange={(v) => { if (v !== undefined) setMidTargetQtc(v); }}
+                      step={0.01}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Z (Ω)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={1}
+                      min={2}
+                      max={32}
+                      value={zMidrange}
+                      onValueChange={(v) => { if (v !== undefined) setZMidrange(v); }}
+                      step={1}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Re (Ω)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={2}
+                      min={0.5}
+                      max={32}
+                      value={midRe}
+                      onValueChange={(v) => { if (v !== undefined) setMidRe(v); }}
+                      step={0.1}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Le (mH)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={3}
+                      min={0.01}
+                      max={10}
+                      value={midLe}
+                      onValueChange={(v) => { if (v !== undefined) setMidLe(v); }}
+                      step={0.05}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>{t("Sens.")} (dB)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={1}
+                      min={70}
+                      max={120}
+                      value={midSens}
+                      onValueChange={(v) => { if (v !== undefined) setMidSens(v); }}
+                      step={0.5}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Pe (W)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={0}
+                      min={5}
+                      max={2000}
+                      value={midPe}
+                      onValueChange={(v) => { if (v !== undefined) setMidPe(v); }}
+                      step={5}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {crossoverWays >= 2 && (
+        <div style={{ marginTop: '0.5rem', marginBottom: '0.65rem', padding: twExpanded ? '0.75rem' : '0.5rem 0.75rem', background: 'rgba(236,72,153,0.03)', border: '1px solid rgba(236,72,153,0.18)', borderRadius: '8px' }}>
+          <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={twExpanded}
+            onClick={() => setTwExpanded(prev => !prev)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTwExpanded(prev => !prev); } }}
+            className="form-subsection-title"
+            style={{ marginTop: 0, marginBottom: twExpanded ? '0.55rem' : 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', userSelect: 'none' }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <span className="cad-dock-chevron">{twExpanded ? '▾' : '▸'}</span>
+              <span>{t("Parámetros de Driver / Tweeter (T/S)")}</span>
+            </span>
+            {!twExpanded && (
+              <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                {tweeterFs}Hz · {zTweeter}Ω · {tweeterSens}dB
+              </span>
+            )}
+          </div>
+
+          {twExpanded && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                  {t("Corte mín.")} ≥ <strong>{Math.round((tweeterFs || 0) * 2)} Hz</strong> (2×Fs)
+                </div>
+                <div className="segmented-control" style={{ padding: '2px', borderRadius: '0px' }}>
+                  <button
+                    type="button"
+                    className={twSelectorTab === 'list' ? 'active' : ''}
+                    onClick={() => setTwSelectorTab('list')}
+                    style={{ padding: '0.18rem 0.45rem', fontSize: '0.67rem', borderRadius: '0px' }}
+                  >
+                    {t("Lista")}
+                  </button>
+                  <button
+                    type="button"
+                    className={twSelectorTab === 'manual' ? 'active' : ''}
+                    onClick={() => setTwSelectorTab('manual')}
+                    style={{ padding: '0.18rem 0.45rem', fontSize: '0.67rem', borderRadius: '0px' }}
+                  >
+                    {t("Manual / Guardar")}
+                  </button>
+                </div>
+              </div>
+
+              {twSelectorTab === 'list' ? (
+                <div ref={twSearchRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.6rem' }}>
+                  <div className="input-group input-group-full" style={{ marginBottom: 0 }}>
+                    <label>{t("Marca (Driver / Tweeter):")}</label>
+                    <select
+                      value={twSelectedBrand}
+                      onChange={(e) => {
+                        setTwSelectedBrand(e.target.value);
+                        setTwSearchQuery('');
+                        setShowTwDropdown(true);
+                      }}
+                      className="input-select"
+                      style={{ width: '100%', height: '32px' }}
+                      disabled={loadingDb}
+                    >
+                      <option value="">{loadingDb ? t("Cargando...") : t("-- Todas las Marcas --")}</option>
+                      {twBrandsList.map(b => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="input-group input-group-full" style={{ marginBottom: 0 }}>
+                    <label>{t("Modelo de Driver / Tweeter:")}</label>
+                    <div className="search-container">
+                      <input
+                        type="text"
+                        value={twSearchQuery}
+                        onChange={(e) => {
+                          setTwSearchQuery(e.target.value);
+                          setShowTwDropdown(true);
+                        }}
+                        onFocus={() => setShowTwDropdown(true)}
+                        placeholder={twSelectedBrand ? `${t("Buscar modelo de")} ${twSelectedBrand}...` : t("Buscar modelo o selecciona marca...")}
+                        className="input-text"
+                        style={{ width: '100%', height: '32px' }}
+                        disabled={loadingDb}
+                      />
+                      {showTwDropdown && filteredTweeters.length > 0 && (
+                        <ul className="search-dropdown">
+                          {filteredTweeters.map(item => (
+                            <li
+                              key={item.id}
+                              onClick={() => {
+                                setTweeterFs(item.fs);
+                                setZTweeter(item.z);
+                                setTweeterRe(item.re);
+                                setTweeterLe(item.le);
+                                setTweeterSens(item.sens);
+                                setTweeterPe(item.pe);
+                                setTwSearchQuery(item.displayName);
+                                setShowTwDropdown(false);
+                              }}
+                              className="search-item"
+                              style={{ display: 'flex', justifyContent: 'space-between', gap: '0.4rem' }}
+                            >
+                              <span>{item.displayName}</span>
+                              <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                {item.fs.toFixed(0)}Hz · {item.sens.toFixed(0)}dB
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {showTwDropdown && (twSearchQuery.trim() || twSelectedBrand) && filteredTweeters.length === 0 && !loadingDb && (
+                        <ul className="search-dropdown" style={{ maxHeight: 'none' }}>
+                          <li className="search-item" style={{ cursor: 'default', color: 'var(--text-muted)' }}>
+                            {t("No se encontraron resultados")}
+                          </li>
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginBottom: '0.6rem', padding: '0.45rem', background: 'rgba(255,255,255,0.02)', borderRadius: '6px' }}>
+                  <div className="input-grid">
+                    <div className="input-group">
+                      <label>{t("Marca:")}</label>
+                      <input
+                        type="text"
+                        value={twSaveBrand}
+                        onChange={(e) => setTwSaveBrand(e.target.value)}
+                        placeholder="Ej. Peerless, Selenium, Dayton..."
+                        className="input-text"
+                        style={{ width: '100%', height: '30px' }}
+                      />
+                    </div>
+                    <div className="input-group">
+                      <label>{t("Modelo:")}</label>
+                      <input
+                        type="text"
+                        value={twSaveModel}
+                        onChange={(e) => setTwSaveModel(e.target.value)}
+                        placeholder="Ej. D250-X, ST200, DC28F..."
+                        className="input-text"
+                        style={{ width: '100%', height: '30px' }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleSaveCustomTweeter}
+                    style={{ fontSize: '0.74rem', padding: '0.35rem 0.6rem' }}
+                  >
+                    {t("Guardar Driver/Tweeter en Lista")}
+                  </button>
+                </div>
+              )}
+
+              <div className="input-grid">
+                <div className="input-group">
+                  <label>Fs (Hz)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={0}
+                      min={200}
+                      max={8000}
+                      value={tweeterFs}
+                      onValueChange={(v) => { if (v !== undefined) setTweeterFs(v); }}
+                      step={50}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Z (Ω)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={1}
+                      min={2}
+                      max={32}
+                      value={zTweeter}
+                      onValueChange={(v) => { if (v !== undefined) setZTweeter(v); }}
+                      step={1}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Re (Ω)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={2}
+                      min={0.5}
+                      max={32}
+                      value={tweeterRe}
+                      onValueChange={(v) => { if (v !== undefined) setTweeterRe(v); }}
+                      step={0.1}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Le (mH)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={3}
+                      min={0.005}
+                      max={5}
+                      value={tweeterLe}
+                      onValueChange={(v) => { if (v !== undefined) setTweeterLe(v); }}
+                      step={0.01}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>{t("Sens.")} (dB)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={1}
+                      min={75}
+                      max={125}
+                      value={tweeterSens}
+                      onValueChange={(v) => { if (v !== undefined) setTweeterSens(v); }}
+                      step={0.5}
+                    />
+                  </div>
+                </div>
+                <div className="input-group">
+                  <label>Pe (W)</label>
+                  <div className="input-wrapper">
+                    <NumericInput
+                      decimals={0}
+                      min={5}
+                      max={500}
+                      value={tweeterPe}
+                      onValueChange={(v) => { if (v !== undefined) setTweeterPe(v); }}
+                      step={5}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </div>
       )}

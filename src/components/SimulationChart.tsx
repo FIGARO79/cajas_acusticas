@@ -14,7 +14,7 @@ import {
   type ChartOptions,
   type TooltipItem,
 } from 'chart.js';
-import type { CalculatedSealed, CalculatedPorted, CalculatedBandpass, SpeakerParams, DampingType } from '../types';
+import type { CalculatedSealed, CalculatedPorted, CalculatedBandpass, SpeakerParams, DampingType, MidrangeParams, TweeterParams } from '../types';
 import { NumericInput } from './NumericInput';
 
 declare module 'chart.js' {
@@ -398,6 +398,10 @@ interface SimulationChartProps {
   fc?: number;
   fcLow?: number;
   fcHigh?: number;
+  midParams?: MidrangeParams;
+  tweeterParams?: TweeterParams;
+  enableLPad?: boolean;
+  lpadAttenuation?: number;
   portAreaM2?: number;
   baffleWidth?: number;
   baffleHeight?: number;
@@ -418,6 +422,10 @@ const SimulationChartComponent: React.FC<SimulationChartProps> = ({
   fc = 2500,
   fcLow = 500,
   fcHigh = 4000,
+  midParams,
+  tweeterParams,
+  enableLPad = false,
+  lpadAttenuation = 0,
   portAreaM2 = 0.0044,
   baffleWidth = 32,
   baffleHeight = 45,
@@ -633,6 +641,24 @@ const SimulationChartComponent: React.FC<SimulationChartProps> = ({
       });
 
       // 2. Filter low-pass and HP/BP curves
+      const wooferSens = params.sens && params.sens > 0 ? params.sens : 89;
+      const calcSecondOrderHpDb = (f: number, fRes: number, q: number): number => {
+        if (f <= 0 || fRes <= 0 || q <= 0) return 0;
+        const r = f / fRes;
+        const r2 = r * r;
+        const mag = r2 / Math.sqrt(Math.pow(1 - r2, 2) + Math.pow(r / q, 2) + 1e-20);
+        return 20 * Math.log10(Math.max(mag, 1e-5));
+      };
+      const isInPhaseSum = crossoverType === '2nd_lr' || crossoverType === '4th_lr';
+      const sumWaysDb = (dbs: number[]): number => {
+        if (isInPhaseSum) {
+          const lin = dbs.reduce((acc, db) => acc + Math.pow(10, db / 20), 0);
+          return Math.max(-45, 20 * Math.log10(Math.max(lin, 1e-5)));
+        }
+        const pwr = dbs.reduce((acc, db) => acc + Math.pow(10, db / 10), 0);
+        return Math.max(-45, 10 * Math.log10(Math.max(pwr, 1e-10)));
+      };
+
       if (crossoverWays === 1) {
         // Subwoofer (1 Vía): Solo LPF + salida acústica filtrada
         const wooferFilterPoints = frequenciesFull.map(f => ({
@@ -705,6 +731,36 @@ const SimulationChartComponent: React.FC<SimulationChartProps> = ({
           fill: false,
           borderDash: [4, 4]
         });
+
+        if (tweeterParams) {
+          const lpadDb = enableLPad ? Math.max(0, lpadAttenuation) : 0;
+          const twSensOffset = (tweeterParams.sens || wooferSens) - wooferSens - lpadDb;
+          const tweeterAcousticPoints = frequenciesFull.map((f, idx) => ({
+            x: f,
+            y: Math.max(-45, calcSecondOrderHpDb(f, tweeterParams.fs || 1200, 0.707) + tweeterFilterPoints[idx].y + twSensOffset)
+          }));
+          datasets.push({
+            label: `${t("Driver/Tweeter (Acústica)")}`,
+            data: tweeterAcousticPoints,
+            borderColor: '#f472b6',
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+          });
+
+          const total2WayPoints = frequenciesFull.map((f, idx) => ({
+            x: f,
+            y: sumWaysDb([wooferCombinedPoints[idx].y, tweeterAcousticPoints[idx].y])
+          }));
+          datasets.push({
+            label: `${t("Respuesta Total (2 Vías)")}`,
+            data: total2WayPoints,
+            borderColor: '#f8fafc',
+            borderWidth: 2.5,
+            pointRadius: 0,
+            fill: false
+          });
+        }
       } else {
         // 3 Vías
         // Woofer LP Filter at fcLow
@@ -751,6 +807,25 @@ const SimulationChartComponent: React.FC<SimulationChartProps> = ({
           borderDash: [3, 3]
         });
 
+        // Midrange Acoustic Output (Sealed Mid Chamber + BPF + Sens offset)
+        const midFsEff = midParams?.fs && midParams.fs > 0 ? midParams.fs : 120;
+        const midQtsEff = midParams?.qts && midParams.qts > 0 ? midParams.qts : 0.45;
+        const midQtcEff = midParams?.targetQtc && midParams.targetQtc > 0 ? midParams.targetQtc : 0.707;
+        const midFc = Math.max(20, midFsEff * Math.max(1.0, midQtcEff / midQtsEff));
+        const midSensOffset = ((midParams?.sens || wooferSens) - wooferSens);
+        const midAcousticPoints = frequenciesFull.map((f, idx) => ({
+          x: f,
+          y: Math.max(-45, calcSecondOrderHpDb(f, midFc, midQtcEff) + midFilterPoints[idx].y + midSensOffset)
+        }));
+        datasets.push({
+          label: `${t("Medio Filtrado (Acústica)")}`,
+          data: midAcousticPoints,
+          borderColor: '#2dd4bf',
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false
+        });
+
         // Tweeter HP Filter at fcHigh
         const tweeterFilterPoints = frequenciesFull.map(f => ({
           x: f,
@@ -765,11 +840,46 @@ const SimulationChartComponent: React.FC<SimulationChartProps> = ({
           fill: false,
           borderDash: [4, 4]
         });
+
+        // Tweeter / Driver Acoustic Output (Driver Fs roll-off + HPF + Sens offset - L-Pad)
+        const twFsEff = tweeterParams?.fs && tweeterParams.fs > 0 ? tweeterParams.fs : 1200;
+        const lpadDb = enableLPad ? Math.max(0, lpadAttenuation) : 0;
+        const twSensOffset = ((tweeterParams?.sens || wooferSens) - wooferSens) - lpadDb;
+        const tweeterAcousticPoints = frequenciesFull.map((f, idx) => ({
+          x: f,
+          y: Math.max(-45, calcSecondOrderHpDb(f, twFsEff, 0.707) + tweeterFilterPoints[idx].y + twSensOffset)
+        }));
+        datasets.push({
+          label: `${t("Driver/Tweeter (Acústica)")}`,
+          data: tweeterAcousticPoints,
+          borderColor: '#f472b6',
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false
+        });
+
+        // Total Combined 3-Way System Response
+        const total3WayPoints = frequenciesFull.map((f, idx) => ({
+          x: f,
+          y: sumWaysDb([
+            wooferCombinedPoints[idx].y,
+            midAcousticPoints[idx].y,
+            tweeterAcousticPoints[idx].y,
+          ])
+        }));
+        datasets.push({
+          label: `${t("Respuesta Total (3 Vías)")}`,
+          data: total3WayPoints,
+          borderColor: '#f8fafc',
+          borderWidth: 2.5,
+          pointRadius: 0,
+          fill: false
+        });
       }
     }
 
     return datasets;
-  }, [rangeMode, params, sealedData, portedData, bandpassData, dampingType, classicalModel, crossoverWays, crossoverType, fc, fcLow, fcHigh, applyBaffleDiffraction, baffleWidth, baffleHeight, t]);
+  }, [rangeMode, params, sealedData, portedData, bandpassData, dampingType, classicalModel, crossoverWays, crossoverType, fc, fcLow, fcHigh, midParams, tweeterParams, enableLPad, lpadAttenuation, applyBaffleDiffraction, baffleWidth, baffleHeight, t]);
 
   // Construct reference line annotations
   const annotations = React.useMemo(() => {

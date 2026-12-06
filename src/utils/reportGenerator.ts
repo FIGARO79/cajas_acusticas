@@ -539,6 +539,38 @@ export function generateReportHTML(
       `;
     }
 
+    let driversTsHTML = '';
+    if (xoverData.midParams || xoverData.tweeterParams) {
+      const midCard = xoverData.midParams ? `
+        <div class="xover-box">
+          <h4>${t("Parámetros de Medios (Midrange T/S)")}</h4>
+          <ul>
+            <li>Fs: <strong>${formatNum(xoverData.midParams.fs, 1)} Hz</strong></li>
+            <li>Vas: <strong>${formatNum(xoverData.midParams.vas, 2)} L</strong></li>
+            <li>Qts / Qtc Obj.: <strong>${formatNum(xoverData.midParams.qts, 3)} / ${formatNum(xoverData.midParams.targetQtc, 3)}</strong></li>
+            <li>Z / Re / Le: <strong>${formatNum(xoverData.midParams.zNominal, 1)} Ω / ${formatNum(xoverData.midParams.re, 2)} Ω / ${formatNum(xoverData.midParams.le, 3)} mH</strong></li>
+            <li>${t("Sens.")} / Pe: <strong>${formatNum(xoverData.midParams.sens, 1)} dB / ${formatNum(xoverData.midParams.pe, 0)} W</strong></li>
+          </ul>
+        </div>
+      ` : '';
+      const twCard = xoverData.tweeterParams ? `
+        <div class="xover-box">
+          <h4>${t("Parámetros de Driver / Tweeter (T/S)")}</h4>
+          <ul>
+            <li>Fs: <strong>${formatNum(xoverData.tweeterParams.fs, 0)} Hz</strong> (${t("Corte mín.")} ≥ ${Math.round(xoverData.tweeterParams.fs * 2)} Hz)</li>
+            <li>Z / Re / Le: <strong>${formatNum(xoverData.tweeterParams.zNominal, 1)} Ω / ${formatNum(xoverData.tweeterParams.re, 2)} Ω / ${formatNum(xoverData.tweeterParams.le, 3)} mH</strong></li>
+            <li>${t("Sens.")} / Pe: <strong>${formatNum(xoverData.tweeterParams.sens, 1)} dB / ${formatNum(xoverData.tweeterParams.pe, 0)} W</strong></li>
+          </ul>
+        </div>
+      ` : '';
+      driversTsHTML = `
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;">
+          ${midCard}
+          ${twCard}
+        </div>
+      `;
+    }
+
     crossoverHTML = `
       <div class="section-title">${t("Divisor de Frecuencias (Crossover)")}</div>
       <div class="grid">
@@ -551,6 +583,7 @@ export function generateReportHTML(
             ${xoverDetails}
             ${extraNetworks}
           </div>
+          ${driversTsHTML}
         </div>
       </div>
     `;

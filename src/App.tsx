@@ -7,7 +7,7 @@ import { CabinetTab } from './components/CabinetTab';
 import { CrossoverTab } from './components/CrossoverTab';
 import { type Lang, translate } from './utils/translations';
 import { type UnitSystem, convertTo, getUnitLabel, nextUnitSystem } from './utils/units';
-import type { SpeakerParams, CalculatedSealed, CalculatedPorted, CalculatedBandpass, CustomDriver, WoodCabinetData, CrossoverExportData, WoodShape, VentedAlignmentType, Bandpass6Topology } from './types';
+import type { SpeakerParams, CalculatedSealed, CalculatedPorted, CalculatedBandpass, CustomDriver, WoodCabinetData, CrossoverExportData, WoodShape, VentedAlignmentType, Bandpass6Topology, MidrangeParams, TweeterParams } from './types';
 import { estimateF3, calcPortLength, getKCorrection, calcOptimalPortForSpeaker, calcVentAirVelocity } from './utils/acousticMath';
 import { getWasm, getWasmSafe, calcVolumenNetoMadera, calcSuggestFbByAlignment, dampingTypeToLevel } from './wasm/index.ts';
 import { generateReportHTML, printReportHtml } from './utils/reportGenerator';
@@ -256,11 +256,42 @@ function App({ wasmError }: AppProps) {
   const [portYPct, setPortYPct] = useState<number>(85);
   const [portSpacingPct, setPortSpacingPct] = useState<number>(50);
 
-  // Midrange & Positioning state
+  // Midrange & Tweeter/Driver T/S + Positioning state
   const [midFs, setMidFs] = useState<number>(120);
   const [midVas, setMidVas] = useState<number>(5);
   const [midQts, setMidQts] = useState<number>(0.45);
   const [midTargetQtc, setMidTargetQtc] = useState<number>(0.707);
+  const [midRe, setMidRe] = useState<number>(6.2);
+  const [midLe, setMidLe] = useState<number>(0.4);
+  const [midSens, setMidSens] = useState<number>(91);
+  const [midPe, setMidPe] = useState<number>(60);
+
+  const [tweeterFs, setTweeterFs] = useState<number>(1200);
+  const [tweeterRe, setTweeterRe] = useState<number>(6.4);
+  const [tweeterLe, setTweeterLe] = useState<number>(0.08);
+  const [tweeterSens, setTweeterSens] = useState<number>(93);
+  const [tweeterPe, setTweeterPe] = useState<number>(50);
+
+  const midParams = useMemo<MidrangeParams>(() => ({
+    fs: midFs,
+    vas: midVas,
+    qts: midQts,
+    targetQtc: midTargetQtc,
+    re: midRe,
+    le: midLe,
+    sens: midSens,
+    zNominal: zMidrange,
+    pe: midPe,
+  }), [midFs, midVas, midQts, midTargetQtc, midRe, midLe, midSens, zMidrange, midPe]);
+
+  const tweeterParams = useMemo<TweeterParams>(() => ({
+    fs: tweeterFs,
+    re: tweeterRe,
+    le: tweeterLe,
+    sens: tweeterSens,
+    zNominal: zTweeter,
+    pe: tweeterPe,
+  }), [tweeterFs, tweeterRe, tweeterLe, tweeterSens, zTweeter, tweeterPe]);
   const [useCustomMidVol, setUseCustomMidVol] = useState<boolean>(false);
   const [customMidVol, setCustomMidVol] = useState<number | ''>('');
   const [tweeterYPct, setTweeterYPct] = useState<number>(20);
@@ -896,7 +927,9 @@ function App({ wasmError }: AppProps) {
           zLoad: xoverData.zLoad,
           xoverResults: xoverData.xoverResults,
           zobelResults: xoverData.zobelResults,
-          lpadResults: xoverData.lpadResults
+          lpadResults: xoverData.lpadResults,
+          midParams: crossoverWays === 3 ? midParams : undefined,
+          tweeterParams: crossoverWays >= 2 ? tweeterParams : undefined,
         } : null,
         pCount,
         portShape,
@@ -1016,6 +1049,19 @@ function App({ wasmError }: AppProps) {
       woodMode,
       woodThickness,
       dampingType,
+      midFs,
+      midVas,
+      midQts,
+      midTargetQtc,
+      midRe,
+      midLe,
+      midSens,
+      midPe,
+      tweeterFs,
+      tweeterRe,
+      tweeterLe,
+      tweeterSens,
+      tweeterPe,
     };
 
     const jsonContent = JSON.stringify(projectData, null, 2);
@@ -1111,6 +1157,19 @@ function App({ wasmError }: AppProps) {
         if (data.enableLPad !== undefined) setEnableLPad(data.enableLPad);
         if (data.lpadAttenuation !== undefined) setLpadAttenuation(data.lpadAttenuation);
         if (data.lpadZLoad !== undefined) setLpadZLoad(data.lpadZLoad);
+        if (data.midFs !== undefined) setMidFs(data.midFs);
+        if (data.midVas !== undefined) setMidVas(data.midVas);
+        if (data.midQts !== undefined) setMidQts(data.midQts);
+        if (data.midTargetQtc !== undefined) setMidTargetQtc(data.midTargetQtc);
+        if (data.midRe !== undefined) setMidRe(data.midRe);
+        if (data.midLe !== undefined) setMidLe(data.midLe);
+        if (data.midSens !== undefined) setMidSens(data.midSens);
+        if (data.midPe !== undefined) setMidPe(data.midPe);
+        if (data.tweeterFs !== undefined) setTweeterFs(data.tweeterFs);
+        if (data.tweeterRe !== undefined) setTweeterRe(data.tweeterRe);
+        if (data.tweeterLe !== undefined) setTweeterLe(data.tweeterLe);
+        if (data.tweeterSens !== undefined) setTweeterSens(data.tweeterSens);
+        if (data.tweeterPe !== undefined) setTweeterPe(data.tweeterPe);
         alert(t("Proyecto .aclab cargado con éxito."));
       } catch {
         alert(t("Error al abrir el archivo de proyecto .aclab"));
@@ -1286,6 +1345,28 @@ function App({ wasmError }: AppProps) {
           setMidQts={setMidQts}
           midTargetQtc={midTargetQtc}
           setMidTargetQtc={setMidTargetQtc}
+          midRe={midRe}
+          setMidRe={setMidRe}
+          midLe={midLe}
+          setMidLe={setMidLe}
+          midSens={midSens}
+          setMidSens={setMidSens}
+          midPe={midPe}
+          setMidPe={setMidPe}
+          zMidrange={zMidrange}
+          setZMidrange={setZMidrange}
+          tweeterFs={tweeterFs}
+          setTweeterFs={setTweeterFs}
+          tweeterRe={tweeterRe}
+          setTweeterRe={setTweeterRe}
+          tweeterLe={tweeterLe}
+          setTweeterLe={setTweeterLe}
+          tweeterSens={tweeterSens}
+          setTweeterSens={setTweeterSens}
+          tweeterPe={tweeterPe}
+          setTweeterPe={setTweeterPe}
+          zTweeter={zTweeter}
+          setZTweeter={setZTweeter}
           isCollapsed={speakerCollapsed}
           onToggleCollapse={() => setSpeakerCollapsed((prev) => !prev)}
           panelStyle={speakerPanelStyle}
@@ -1471,6 +1552,8 @@ function App({ wasmError }: AppProps) {
           setMidQts={setMidQts}
           midTargetQtc={midTargetQtc}
           setMidTargetQtc={setMidTargetQtc}
+          midParams={midParams}
+          tweeterParams={tweeterParams}
           useCustomMidVol={useCustomMidVol}
           setUseCustomMidVol={setUseCustomMidVol}
           customMidVol={customMidVol}
@@ -1517,6 +1600,10 @@ function App({ wasmError }: AppProps) {
               fc={fc}
               fcLow={fcLow}
               fcHigh={fcHigh}
+              midParams={crossoverWays === 3 ? midParams : undefined}
+              tweeterParams={crossoverWays >= 2 ? tweeterParams : undefined}
+              enableLPad={enableLPad}
+              lpadAttenuation={lpadAttenuation}
               baffleWidth={cabinetData?.wExt || Number(woodExtWidth) || 32}
               baffleHeight={cabinetData?.hExt || Number(woodExtHeight) || 42}
               portAreaM2={

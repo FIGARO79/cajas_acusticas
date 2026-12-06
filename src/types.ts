@@ -124,6 +124,20 @@ export interface CustomDriver {
   isCustom: boolean;
 }
 
+export interface CustomMidrange {
+  id: string;
+  brand: string;
+  model: string;
+  params: MidrangeParams;
+}
+
+export interface CustomTweeter {
+  id: string;
+  brand: string;
+  model: string;
+  params: TweeterParams;
+}
+
 export interface PortSuggestionOption {
   numPorts: number;
   diameter: number;
@@ -182,6 +196,27 @@ export type CrossoverResult = {
   lp: FilterComponents2Way;
 };
 
+export interface MidrangeParams {
+  fs: number;
+  vas: number;
+  qts: number;
+  targetQtc: number;
+  re: number;
+  le: number;
+  sens: number;
+  zNominal: number;
+  pe: number;
+}
+
+export interface TweeterParams {
+  fs: number;
+  re: number;
+  le: number;
+  sens: number;
+  zNominal: number;
+  pe: number;
+}
+
 export interface CrossoverExportData {
   crossoverWays: '1way' | '2way' | '3way';
   crossoverType: string;
@@ -200,6 +235,8 @@ export interface CrossoverExportData {
   xoverResults: CrossoverResult | null;
   zobelResults: { rz: number; cz: number } | null;
   lpadResults: { r1: number; r2: number } | null;
+  midParams?: MidrangeParams;
+  tweeterParams?: TweeterParams;
 }
 
 export interface DatabaseWoofer {
@@ -227,9 +264,31 @@ export interface DatabaseWoofer {
   BL?: number;
   Z?: number;
   SPL1?: number;
+  SPL2?: number;
   _isCustom?: boolean;
   _customBrand?: string;
   _rawParams?: SpeakerParams;
+}
+
+export interface DatabaseTweeter {
+  ID?: string | number;
+  Model?: string;
+  "Company ID": number;
+  Notes?: string;
+  Fs?: number;
+  Qms?: number;
+  Qes?: number;
+  Qts?: number;
+  Vas?: number;
+  Re?: number;
+  Le?: number;
+  Z?: number;
+  Pe?: number;
+  SPL1?: number;
+  SPL2?: number;
+  _isCustom?: boolean;
+  _customBrand?: string;
+  _rawParams?: TweeterParams;
 }
 
 

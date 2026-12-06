@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { type Lang, translate } from '../utils/translations';
 import { type UnitSystem, convertTo, convertFrom, getUnitLabel } from '../utils/units';
-import type { CalculatedPorted, CalculatedSealed, CalculatedBandpass, SpeakerParams, PortSuggestions, WoodCabinetData, WoodShape, VentedAlignmentType, Bandpass6Topology } from '../types';
+import type { CalculatedPorted, CalculatedSealed, CalculatedBandpass, SpeakerParams, PortSuggestions, WoodCabinetData, WoodShape, VentedAlignmentType, Bandpass6Topology, MidrangeParams, TweeterParams } from '../types';
 import { suggestPortConfig, calcOptimalPortForSpeaker, calculatePortSpacing, calcPortLength, getKCorrection } from '../utils/acousticMath';
 import { getWasm, optimizeCrossoverLowpass, calcSuggestFbByAlignment, calcSealedForF3, calcVentedForF3, calcVentedFbForF3, suggestPassiveRadiator } from '../wasm';
 import { AcousticAssistantPanel } from './AcousticAssistantPanel';
@@ -185,6 +185,8 @@ interface BoxParamsFormProps {
   setMidQts: (val: number) => void;
   midTargetQtc: number;
   setMidTargetQtc: (val: number) => void;
+  midParams?: MidrangeParams;
+  tweeterParams?: TweeterParams;
   useCustomMidVol: boolean;
   setUseCustomMidVol: (val: boolean) => void;
   customMidVol: number | '';
@@ -364,6 +366,8 @@ export const BoxParamsForm: React.FC<BoxParamsFormProps> = ({
   setMidQts,
   midTargetQtc,
   setMidTargetQtc,
+  midParams,
+  tweeterParams,
   useCustomMidVol,
   setUseCustomMidVol,
   customMidVol,
@@ -3241,6 +3245,23 @@ export const BoxParamsForm: React.FC<BoxParamsFormProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Alertas de corte vs Fs del Driver/Tweeter y Medio */}
+              {crossoverWays === 2 && tweeterParams && tweeterParams.fs > 0 && fc < tweeterParams.fs * 1.8 && (
+                <div style={{ marginTop: '0.5rem', padding: '0.45rem 0.6rem', fontSize: '0.72rem', lineHeight: 1.35, color: '#fbbf24', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                  {t("Alerta de corte (Tweeter)")}: Fc ({fc} Hz) &lt; 1.8×Fs ({tweeterParams.fs} Hz). {t("Recomendado")} ≥ {Math.round(tweeterParams.fs * 2)} Hz.
+                </div>
+              )}
+              {crossoverWays === 3 && tweeterParams && tweeterParams.fs > 0 && fcHigh < tweeterParams.fs * 1.8 && (
+                <div style={{ marginTop: '0.5rem', padding: '0.45rem 0.6rem', fontSize: '0.72rem', lineHeight: 1.35, color: '#fbbf24', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                  {t("Alerta de corte (Tweeter)")}: Fc Alta ({fcHigh} Hz) &lt; 1.8×Fs ({tweeterParams.fs} Hz). {t("Recomendado")} ≥ {Math.round(tweeterParams.fs * 2)} Hz.
+                </div>
+              )}
+              {crossoverWays === 3 && midParams && midParams.fs > 0 && fcLow < midParams.fs * 1.5 && (
+                <div style={{ marginTop: '0.4rem', padding: '0.45rem 0.6rem', fontSize: '0.72rem', lineHeight: 1.35, color: '#fbbf24', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                  {t("Alerta de corte (Medio)")}: Fc Baja ({fcLow} Hz) {t("muy cerca de")} Fs ({midParams.fs} Hz). {t("Recomendado")} ≥ {Math.round(midParams.fs * 2)} Hz.
+                </div>
+              )}
             </div>
 
             <div className="premium-form-card">
@@ -3310,49 +3331,107 @@ export const BoxParamsForm: React.FC<BoxParamsFormProps> = ({
                   </label>
                 </div>
                 {enableZobel && (
-                  <div className="input-grid">
-                    <div className="input-group">
-                      <label>Re (Ω)</label>
-                      <div className="input-wrapper">
-                        <NumericInput
-                          decimals={2}
-                          min={0.1}
-                          step={0.1}
-                          value={zobelRe}
-                          onValueChange={(v) => { if (v !== undefined) setZobelRe(v); }}
-                        />
+                  <>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.45rem' }}>
+                      <button
+                        type="button"
+                        className="premium-panel-btn"
+                        style={{ padding: '0.2rem 0.45rem', fontSize: '0.67rem' }}
+                        onClick={() => {
+                          if (params.re > 0) setZobelRe(params.re);
+                          if (params.le > 0) setZobelLe(params.le);
+                        }}
+                      >
+                        {t("Usar Woofer")}
+                      </button>
+                      {crossoverWays === 3 && midParams && (
+                        <button
+                          type="button"
+                          className="premium-panel-btn"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.67rem' }}
+                          onClick={() => {
+                            if (midParams.re > 0) setZobelRe(midParams.re);
+                            if (midParams.le > 0) setZobelLe(midParams.le);
+                          }}
+                        >
+                          {t("Usar Medio")}
+                        </button>
+                      )}
+                      {crossoverWays >= 2 && tweeterParams && (
+                        <button
+                          type="button"
+                          className="premium-panel-btn"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.67rem' }}
+                          onClick={() => {
+                            if (tweeterParams.re > 0) setZobelRe(tweeterParams.re);
+                            if (tweeterParams.le > 0) setZobelLe(tweeterParams.le);
+                          }}
+                        >
+                          {t("Usar Driver/Tweeter")}
+                        </button>
+                      )}
+                    </div>
+                    <div className="input-grid">
+                      <div className="input-group">
+                        <label>Re (Ω)</label>
+                        <div className="input-wrapper">
+                          <NumericInput
+                            decimals={2}
+                            min={0.1}
+                            step={0.1}
+                            value={zobelRe}
+                            onValueChange={(v) => { if (v !== undefined) setZobelRe(v); }}
+                          />
+                        </div>
+                      </div>
+                      <div className="input-group">
+                        <label>Le (mH)</label>
+                        <div className="input-wrapper">
+                          <NumericInput
+                            decimals={3}
+                            min={0.01}
+                            step={0.05}
+                            value={zobelLe}
+                            onValueChange={(v) => { if (v !== undefined) setZobelLe(v); }}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="input-group">
-                      <label>Le (mH)</label>
-                      <div className="input-wrapper">
-                        <NumericInput
-                          decimals={3}
-                          min={0.01}
-                          step={0.05}
-                          value={zobelLe}
-                          onValueChange={(v) => { if (v !== undefined) setZobelLe(v); }}
-                        />
-                      </div>
-                    </div>
-                  </div>
+                  </>
                 )}
               </div>
 
               {/* L-Pad (solo 2 o 3 vías con Tweeter) */}
               {crossoverWays !== 1 && (
                 <div style={{ borderTop: '1px solid var(--card-border)', paddingTop: '0.75rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                    <input
-                      type="checkbox"
-                      id="chk-lpad"
-                      checked={enableLPad}
-                      onChange={(e) => setEnableLPad(e.target.checked)}
-                      style={{ width: '16px', height: '16px' }}
-                    />
-                    <label htmlFor="chk-lpad" style={{ fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}>
-                      {t("Implementar Atenuador L-Pad")}
-                    </label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <input
+                        type="checkbox"
+                        id="chk-lpad"
+                        checked={enableLPad}
+                        onChange={(e) => setEnableLPad(e.target.checked)}
+                        style={{ width: '16px', height: '16px' }}
+                      />
+                      <label htmlFor="chk-lpad" style={{ fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}>
+                        {t("Implementar Atenuador L-Pad")}
+                      </label>
+                    </div>
+                    {tweeterParams && ((tweeterParams.sens || 0) - (params.sens || 89)) > 0.2 && (
+                      <button
+                        type="button"
+                        className="premium-panel-btn"
+                        style={{ padding: '0.2rem 0.45rem', fontSize: '0.67rem' }}
+                        onClick={() => {
+                          const diff = Math.max(0.5, Number(((tweeterParams.sens || 93) - (params.sens || 89)).toFixed(1)));
+                          setEnableLPad(true);
+                          setLpadAttenuation(diff);
+                          setLpadZLoad(zTweeter);
+                        }}
+                      >
+                        {t("Igualar")} (+{((tweeterParams.sens || 93) - (params.sens || 89)).toFixed(1)} dB)
+                      </button>
+                    )}
                   </div>
                   {enableLPad && (
                     <div className="input-grid">
