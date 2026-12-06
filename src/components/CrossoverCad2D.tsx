@@ -1104,43 +1104,46 @@ export const CrossoverCad2D: React.FC<CrossoverCad2DProps> = ({
           }}
         />
 
-        {/* Dynamic Cursor HUD */}
-        {cursorPos && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '0.5rem',
-              left: '0.75rem',
-              background: isLight ? 'rgba(255, 255, 255, 0.95)' : 'rgba(7, 16, 30, 0.85)',
-              border: `1px solid ${isLight ? '#cbd5e1' : '#1e3a5f'}`,
-              color: isLight ? '#0369a1' : '#38bdf8',
-              padding: '0.2rem 0.5rem',
-              borderRadius: '0px',
-              fontSize: '0.65rem',
-              fontFamily: 'monospace',
-              pointerEvents: 'none',
-              userSelect: 'none',
-              backdropFilter: 'blur(4px)',
-            }}
-          >
-            X: {cursorPos.x} | Y: {cursorPos.y} | ZOOM: {(zoom * 100).toFixed(0)}%
-          </div>
-        )}
-
-        {/* Pan tip hint */}
+        {/* Bottom-left HUD & Navigation Tip */}
         <div
           style={{
             position: 'absolute',
             bottom: '0.5rem',
-            right: '0.75rem',
-            color: '#64748b',
-            fontSize: '0.62rem',
-            fontFamily: 'monospace',
+            left: '0.75rem',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: '0.25rem',
             pointerEvents: 'none',
             userSelect: 'none',
           }}
         >
-          {t("Arrastra para mover | Rueda para zoom")}
+          {cursorPos && (
+            <div
+              style={{
+                background: isLight ? 'rgba(255, 255, 255, 0.95)' : 'rgba(7, 16, 30, 0.85)',
+                border: `1px solid ${isLight ? '#cbd5e1' : '#1e3a5f'}`,
+                color: isLight ? '#0369a1' : '#38bdf8',
+                padding: '0.2rem 0.5rem',
+                borderRadius: '0px',
+                fontSize: '0.65rem',
+                fontFamily: 'monospace',
+                backdropFilter: 'blur(4px)',
+              }}
+            >
+              X: {cursorPos.x} | Y: {cursorPos.y} | ZOOM: {(zoom * 100).toFixed(0)}%
+            </div>
+          )}
+
+          <div
+            style={{
+              color: '#64748b',
+              fontSize: '0.62rem',
+              fontFamily: 'monospace',
+            }}
+          >
+            {t("Arrastra para mover | Rueda para zoom")}
+          </div>
         </div>
       </div>
 

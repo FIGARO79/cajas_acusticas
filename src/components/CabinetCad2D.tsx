@@ -2287,41 +2287,46 @@ export const CabinetCad2D: React.FC<CabinetCad2DProps> = ({
           }}
         />
 
-        {/* Dynamic Cursor HUD */}
-        {cursorMm && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '0.5rem',
-              left: '0.75rem',
-              background: isLight ? 'rgba(255, 255, 255, 0.95)' : 'rgba(7, 16, 30, 0.85)',
-              border: `1px solid ${isLight ? '#cbd5e1' : '#1e3a5f'}`,
-              borderRadius: '0px',
-              padding: '0.2rem 0.5rem',
-              fontSize: '0.65rem',
-              fontFamily: 'monospace',
-              color: isLight ? '#0369a1' : '#38bdf8',
-              pointerEvents: 'none',
-              backdropFilter: 'blur(4px)',
-            }}
-          >
-            X: {cursorMm.x} mm | Y: {cursorMm.y} mm | ZOOM: {(zoom * 10).toFixed(0)}%
-          </div>
-        )}
-
-        {/* Bottom-right Tip */}
+        {/* Bottom-left HUD & Navigation Tip */}
         <div
           style={{
             position: 'absolute',
             bottom: '0.5rem',
-            right: '0.75rem',
-            fontSize: '0.62rem',
-            color: '#64748b',
-            fontFamily: 'monospace',
+            left: '0.75rem',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: '0.25rem',
             pointerEvents: 'none',
           }}
         >
-          {t("Arrastra para mover | Rueda para zoom")}
+          {cursorMm && (
+            <div
+              style={{
+                background: isLight ? 'rgba(255, 255, 255, 0.95)' : 'rgba(7, 16, 30, 0.85)',
+                border: `1px solid ${isLight ? '#cbd5e1' : '#1e3a5f'}`,
+                borderRadius: '0px',
+                padding: '0.2rem 0.5rem',
+                fontSize: '0.65rem',
+                fontFamily: 'monospace',
+                color: isLight ? '#0369a1' : '#38bdf8',
+                backdropFilter: 'blur(4px)',
+              }}
+            >
+              X: {cursorMm.x} mm | Y: {cursorMm.y} mm | ZOOM: {(zoom * 10).toFixed(0)}%
+            </div>
+          )}
+
+          <div
+            style={{
+              fontSize: '0.62rem',
+              color: '#64748b',
+              fontFamily: 'monospace',
+              userSelect: 'none',
+            }}
+          >
+            {t("Arrastra para mover | Rueda para zoom")}
+          </div>
         </div>
       </div>
 

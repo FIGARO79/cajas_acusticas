@@ -98,7 +98,33 @@ pub fn calc_caja_sellada_ex(
     // El ratio (qtc_target / qts) debe ser estrictamente mayor a 1.0
     let qtc_t = if qtc_target <= qts_val { qts_val + 0.001 } else { qtc_target };
     let denom = (qtc_t / qts_val).powi(2) - 1.0;
-    let vb_optimo = if denom <= 0.0 { 0.0 } else { vas / denom };
+    let vb_lossless = if denom <= 0.0 || vas <= 0.0 { 0.0 } else { vas / denom };
+    let vb_optimo = if classical_model || vb_lossless <= 0.0 {
+        vb_lossless
+    } else {
+        // Resolver calc_sealed_qtc_eff(qts, vas / vb, vb, damping_level, false) == qtc_t por bisección.
+        // Con pérdidas Qb, qtc_eff(vb_lossless) <= qtc_t, por lo que el Vb requerido es <= vb_lossless.
+        let mut hi = vb_lossless;
+        let mut lo = (vb_lossless * 0.5).max(1e-3);
+        while lo > 1e-3 && calc_sealed_qtc_eff(qts_val, vas / lo, lo, damping_level, false) < qtc_t {
+            hi = lo;
+            lo = (lo * 0.5).max(1e-3);
+        }
+        if calc_sealed_qtc_eff(qts_val, vas / lo, lo, damping_level, false) < qtc_t {
+            lo
+        } else {
+            for _ in 0..50 {
+                let mid = 0.5 * (lo + hi);
+                let q_mid = calc_sealed_qtc_eff(qts_val, vas / mid, mid, damping_level, false);
+                if q_mid > qtc_t {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            0.5 * (lo + hi)
+        }
+    };
 
     SealedResult {
         alpha,
@@ -1092,6 +1118,89 @@ pub struct Bandpass4Result {
     pub delta_f: f64,
 }
 
+fn calc_bandpass4_bandwidth_3db(
+    fs: f64,
+    vas: f64,
+    qts: f64,
+    vf: f64,
+    vr: f64,
+    fb: f64,
+) -> f64 {
+    if fs <= 0.0 || vas <= 0.0 || qts <= 0.0 || vf <= 0.0 || vr <= 0.0 || fb <= 0.0 {
+        return 0.0;
+    }
+    let resp = |f: f64| {
+        crate::curves::calc_bandpass4_response_at_ex(f, fs, qts, vas, vf, vr, fb, 0, true)
+    };
+
+    let f_min = (fb / 15.0).max(0.5);
+    let f_max = fb * 15.0;
+    let steps = 240usize;
+    let log_min = f_min.ln();
+    let log_max = f_max.ln();
+
+    let mut freqs = Vec::with_capacity(steps + 1);
+    let mut vals = Vec::with_capacity(steps + 1);
+    let mut peak_db = resp(fb);
+
+    for i in 0..=steps {
+        let t = i as f64 / steps as f64;
+        let f = (log_min + t * (log_max - log_min)).exp();
+        let db = resp(f);
+        if db > peak_db {
+            peak_db = db;
+        }
+        freqs.push(f);
+        vals.push(db);
+    }
+
+    let target_db = peak_db - 3.0;
+    let first_above = match vals.iter().position(|&v| v >= target_db) {
+        Some(idx) => idx,
+        None => return 0.0,
+    };
+    let last_above = match vals.iter().rposition(|&v| v >= target_db) {
+        Some(idx) => idx,
+        None => return 0.0,
+    };
+
+    // Bisección para f_low (cruce inferior a -3 dB)
+    let f_low = if first_above == 0 {
+        freqs[0]
+    } else {
+        let mut lo = freqs[first_above - 1];
+        let mut hi = freqs[first_above];
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if resp(mid) < target_db {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    };
+
+    // Bisección para f_high (cruce superior a -3 dB)
+    let f_high = if last_above >= steps {
+        freqs[steps]
+    } else {
+        let mut lo = freqs[last_above];
+        let mut hi = freqs[last_above + 1];
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if resp(mid) >= target_db {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    };
+
+    (f_high - f_low).max(0.0)
+}
+
 #[wasm_bindgen]
 pub fn calc_bandpass_4(fs: f64, vas: f64, qts: f64, s: f64) -> Bandpass4Result {
     let qts_val = if qts <= 0.0 { 0.001 } else { qts };
@@ -1108,7 +1217,7 @@ pub fn calc_bandpass_4(fs: f64, vas: f64, qts: f64, s: f64) -> Bandpass4Result {
     let vf = (2.0 * s_val * qts_val).powi(2) * vas_val;
     let fb = fs_val * (s_val / qts_val);
     let f0 = fb;
-    let delta_f = (fs_val / qts_val) * s_val;
+    let delta_f = calc_bandpass4_bandwidth_3db(fs_val, vas_val, qts_val, vf, vr, fb);
 
     Bandpass4Result { vf, vr, fb, f0, delta_f }
 }
@@ -1148,7 +1257,7 @@ pub fn calc_bandpass_4_df(
     let vf = (2.0 * df_val * qts_val).powi(2) * vas_val;
     let fb = fs_val * (qt_val / qts_val);
     let f0 = fb;
-    let delta_f = (fs_val / qts_val) * df_val;
+    let delta_f = calc_bandpass4_bandwidth_3db(fs_val, vas_val, qts_val, vf, vr, fb);
 
     Bandpass4Result {
         vf,
@@ -1781,6 +1890,34 @@ mod tests {
         assert!(fb_sbb4 < fb_b4 && fb_b4 < fb_compact && fb_compact < fb_qb3);
         assert!((42.0..=52.5).contains(&fb_b4), "Hi-Fi B4 debe estar en rango musical (~47-52 Hz), obtenido: {fb_b4}");
         assert!(fb_qb3 <= 62.0, "Potencia QB3 no debe dispararse a 78 Hz, obtenido: {fb_qb3}");
+    }
+
+    #[test]
+    fn test_sealed_vb_optimo_respects_qtc_with_losses() {
+        let fs = 38.0;
+        let vas = 45.0;
+        let qts = 0.36;
+        let qtc_target = 0.707;
+
+        let classic = calc_caja_sellada_ex(fs, vas, qts, 20.0, qtc_target, 0, true);
+        for level in 0..=3u8 {
+            let tmp = calc_caja_sellada_ex(fs, vas, qts, 20.0, qtc_target, level, false);
+            assert!(tmp.vb_optimo > 0.0 && tmp.vb_optimo < classic.vb_optimo);
+            let verify = calc_caja_sellada_ex(fs, vas, qts, tmp.vb_optimo, qtc_target, level, false);
+            assert!(
+                (verify.qtc - qtc_target).abs() < 1e-4,
+                "level={level}: esperado Qtc={qtc_target}, obtenido={}",
+                verify.qtc
+            );
+        }
+    }
+
+    #[test]
+    fn test_bandpass4_delta_f_increases_as_alignment_s_decreases() {
+        let bp_flat = calc_bandpass_4_df(38.0, 70.0, 0.36, 0.707, 0.8);
+        let bp_wide = calc_bandpass_4_df(38.0, 70.0, 0.36, 0.50, 0.8);
+        assert!(bp_wide.vf < bp_flat.vf);
+        assert!(bp_flat.delta_f > 0.0 && bp_wide.delta_f > bp_flat.delta_f);
     }
 }
 

@@ -2449,8 +2449,8 @@ export const BoxParamsForm: React.FC<BoxParamsFormProps> = ({
                   {bandpassOrder === 4 ? (
                     <>
                       <div className="input-group">
-                        <label title={t("Factor de amortiguamiento del sistema (defecto 0.65)")}>
-                          {t("Factor DF")}
+                        <label title={t("Factor de alineación / rizado en banda pasante (0.707 = plana, menor = mayor banda/ganancia, defecto 0.65)")}>
+                          {t("Factor de Alineación (S)")}
                         </label>
                         <div className="input-wrapper">
                           <NumericInput
@@ -3103,6 +3103,20 @@ export const BoxParamsForm: React.FC<BoxParamsFormProps> = ({
                 </button>
               ))}
             </div>
+            {boxType === 'ported' && dampingType === 'heavy' && (
+              <div
+                style={{
+                  padding: '0.5rem 0.65rem',
+                  fontSize: '0.73rem',
+                  lineHeight: 1.35,
+                  color: '#fbbf24',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                }}
+              >
+                {t("Aviso Bass-Reflex: llenar densamente toda la cavidad frena el flujo hacia el puerto y reduce su eficiencia. Si buscas mayor absorción, usa espuma de celda abierta en paredes con poca fibra suelta (Leve/Moderado) manteniendo despejada la boca interna del puerto.")}
+              </div>
+            )}
             {setClassicalModel && (
               <div style={{ marginTop: '0.35rem', paddingTop: '0.6rem', borderTop: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-main)' }}>
